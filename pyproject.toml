@@ -1,6 +1,6 @@
 [project]
 name = "lithovox-exports"
-version = "0.5.1"
+version = "0.6.0"
 description = "Export cross-sections of a LithoVox 2.5D model to D-Stability (.stix)"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"

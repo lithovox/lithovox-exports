@@ -19,7 +19,7 @@ export_stix("project.gpkg", chainage=250, output="dike.stix", lstab="project.lst
 export_stix("project.gpkg", chainage=250, output="dike.stix", soils="soils.stix")
 ```
 
-More samples are in [examples/examples.ipynb](examples/examples.ipynb).
+More samples are in [examples/examples.ipynb](https://github.com/lithovox/lithovox-exports/blob/master/examples/examples.ipynb).
 
 - The chainage is the one LithoVox shows (from the line's start chainage).
 - `--lstab` takes the soils' weights and strengths from a LithoVox Stability

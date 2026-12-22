@@ -1,0 +1,50 @@
+# Tests every push to master, and publishes to PyPI when the version in
+# pyproject.toml isn't there yet. PyPI trusts this file by its name (project
+# lithovox-exports > Publishing), so there is no token; don't rename it.
+name: Test and publish
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked pytest -q
+      - name: Is this version on PyPI?
+        id: version
+        run: |
+          version=$(uv version --short)
+          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/lithovox-exports/$version/json")
+          case $status in
+            200) new=false ;;
+            404) new=true ;;
+            *) echo "PyPI answered $status"; exit 1 ;;
+          esac
+          echo "$version: new=$new"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: test
+    if: needs.test.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv build
+      - run: uv publish --trusted-publishing always
