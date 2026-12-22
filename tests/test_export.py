@@ -10,6 +10,7 @@ from geolib.models import DStabilityModel
 
 from lithovox_exports import Project, ProjectError, export_stix
 from lithovox_exports.polygons import soil_polygons
+from lithovox_exports.soils import matching_soils
 
 SOILS = ["Sand", "Clay", "Peat"]
 NS, ND, NZ = 4, 40, 50
@@ -162,3 +163,87 @@ def test_refuses_other_files(tmp_path):
     other.write_text("not a database")
     with pytest.raises(ProjectError, match="not a LithoVox project"):
         Project(other)
+
+
+def write_soils(path, soils, application="D-Stability 2026.01"):
+    """A .stix with only what the export reads; `soils` are (id, name, code)."""
+    table = {"StrengthIncreaseExponent": 0.8, "SuTablePoints": [{"EffectiveStress": 29, "Su": 31}]}
+    with zipfile.ZipFile(path, "w") as files:
+        files.writestr("projectinfo.json", json.dumps({"ApplicationModified": application}))
+        files.writestr(
+            "soils.json",
+            json.dumps(
+                {
+                    "Soils": [
+                        {
+                            "Id": id,
+                            "Name": name,
+                            "Code": code,
+                            "VolumetricWeightAbovePhreaticLevel": 18,
+                            "ShearStrengthModelTypeBelowPhreaticLevel": "SuTable",
+                            "SuShearStrengthModel": {"ShearStrengthRatio": "NaN"},
+                            "SuTable": table,
+                        }
+                        for id, name, code in soils
+                    ]
+                }
+            ),
+        )
+        files.writestr(
+            "soilvisualizations.json",
+            json.dumps(
+                {
+                    "SoilVisualizations": [
+                        {"SoilId": id, "Color": "#80010203", "PersistableShadingType": "DotA"}
+                        for id, _, _ in soils
+                    ]
+                }
+            ),
+        )
+    return path
+
+
+def test_soils_from_a_stix_by_exact_name(gpkg, tmp_path):
+    # "clay" is not "Clay"; the peat's code is the name of another soil.
+    soils = write_soils(tmp_path / "soils.stix", [("1", "Peat", "Sand"), ("2", "clay", "c"), ("3", "Loam", "l")])
+    with pytest.warns(UserWarning) as caught:
+        export_stix(gpkg, 101, tmp_path / "out.stix", soils=soils)
+    messages = [str(w.message) for w in caught if w.category is UserWarning]
+    assert len(messages) == 2 and all(m.endswith(": Clay; Sand") for m in messages)
+    assert "exactly this name in soils.stix" in messages[0]
+    model, shapes = layers(tmp_path / "out.stix")
+    assert soil_at(shapes, -0.9, -1.9) == ["Sand"]  # by code
+    assert soil_at(shapes, 10, -4) == ["Sand (LithoVox)"]
+    assert sorted(s.Name for s in model.soils.Soils) == ["Clay", "Peat", "Sand"]
+    peat = next(s for s in model.soils.Soils if s.Name == "Peat")
+    assert peat.VolumetricWeightAbovePhreaticLevel == 18
+    assert peat.ShearStrengthModelTypeBelowPhreaticLevel.value == "SuTable"
+    assert [(p.EffectiveStress, p.Su) for p in peat.SuTable.SuTablePoints] == [(29, 31)]
+    assert np.isnan(peat.SuShearStrengthModel.ShearStrengthRatio)
+    colors = {v.SoilId: v for v in model.datastructure.soilvisualizations.SoilVisualizations}
+    assert len(colors) == 3
+    assert (colors[peat.Id].Color, colors[peat.Id].PersistableShadingType.value) == ("#80010203", "DotA")
+
+
+@pytest.mark.parametrize("application", ["D-Stability 2025.02", "D-Stability 2025.12", "", None])
+def test_refuses_soils_of_older_versions(tmp_path, application):
+    soils = write_soils(tmp_path / "soils.stix", [("1", "Peat", "p")], application)
+    with pytest.raises(ProjectError, match="2026.01 or later"):
+        matching_soils(soils, {"Peat"})
+
+
+@pytest.mark.parametrize("application", ["D-Stability 2026.01", "D-Stability 2026.02.1", "D-Stability 2027.01"])
+def test_reads_soils_of_newer_versions(tmp_path, application):
+    soils = write_soils(tmp_path / "soils.stix", [("1", "Peat", "p")], application)
+    assert matching_soils(soils, {"Peat"}).keys() == {"Peat"}
+
+
+def test_refuses_ambiguous_soils_and_overwriting_them(gpkg, tmp_path):
+    soils = write_soils(tmp_path / "soils.stix", [("1", "Peat", "a"), ("2", "Peat", "b"), ("3", "Clay", "c")])
+    assert matching_soils(soils, {"Clay"}).keys() == {"Clay"}
+    with pytest.raises(ProjectError, match="more than one soil named: Peat"):
+        matching_soils(soils, {"Peat"})
+    before = soils.read_bytes()
+    with pytest.raises(ProjectError, match="choose another output"):
+        export_stix(gpkg, 101, soils, soils=soils)
+    assert soils.read_bytes() == before

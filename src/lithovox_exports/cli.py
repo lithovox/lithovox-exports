@@ -20,6 +20,12 @@ def main() -> None:
     parser.add_argument("-o", "--output", type=Path, help="the .stix to write (default: <project>_<chainage>.stix)")
     parser.add_argument("--lstab", type=Path, help="LithoVox Stability file (.lstab) with the soil parameters")
     parser.add_argument(
+        "--soils",
+        type=Path,
+        help="D-Stability file (.stix, 2026.01 or later) whose soils are used for the soils "
+        "with exactly the same name; goes before --lstab",
+    )
+    parser.add_argument(
         "--smoothing",
         type=float,
         default=SMOOTHING,
@@ -31,7 +37,7 @@ def main() -> None:
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", UserWarning)
-            export_stix(args.gpkg, args.chainage, output, args.lstab, args.smoothing)
+            export_stix(args.gpkg, args.chainage, output, args.lstab, args.smoothing, args.soils)
     except (ProjectError, OSError) as error:
         sys.exit(f"Error: {error}")
     for warning in caught:

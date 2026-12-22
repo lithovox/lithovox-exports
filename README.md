@@ -9,18 +9,28 @@ line, to a D-Stability input file (`.stix`) with
 ```sh
 uv run lithovox-exports project.gpkg 250                        # project_250.stix
 uv run lithovox-exports project.gpkg 250 -o dike.stix --lstab project.lstab
+uv run lithovox-exports project.gpkg 250 --soils soils.stix
 ```
 
 ```python
 from lithovox_exports import export_stix
 
 export_stix("project.gpkg", chainage=250, output="dike.stix", lstab="project.lstab")
+export_stix("project.gpkg", chainage=250, output="dike.stix", soils="soils.stix")
 ```
+
+More samples are in [examples/examples.ipynb](examples/examples.ipynb).
 
 - The chainage is the one LithoVox shows (from the line's start chainage).
 - `--lstab` takes the soils' weights and strengths from a LithoVox Stability
   file. Soils without parameters are written with zeros, with a warning: fill
   them in before calculating.
+- `--soils` takes the soils from a D-Stability file, last saved by D-Stability
+  2026.01 or later. A soil is used when its name (not its code) is exactly the
+  same as in the LithoVox model, capitals and spaces included; it is copied
+  whole, with its colour. The others get their parameters from `--lstab`, if
+  given, else zeros with a warning. Correlations between soils and nail
+  properties are not copied.
 - `--smoothing` sets how far the voxels' stepped soil boundaries are
   simplified (in voxels, 0 for none).
 
