@@ -4,13 +4,24 @@ Exports a cross-section of a LithoVox 2.5D model, at any chainage on the main
 line, to a D-Stability input file (`.stix`) with
 [d-geolib](https://github.com/Deltares/GEOLib).
 
+## Install
+
+With Python 3.12, 3.13 or 3.14:
+
+```sh
+pip install lithovox-exports
+```
+
 ## Use
 
 ```sh
-uv run lithovox-exports project.gpkg 250                        # project_250.stix
-uv run lithovox-exports project.gpkg 250 -o dike.stix --lstab project.lstab
-uv run lithovox-exports project.gpkg 250 --soils soils.stix
+lithovox-exports project.gpkg 250                        # project_250.stix
+lithovox-exports project.gpkg 250 -o dike.stix --lstab project.lstab
+lithovox-exports project.gpkg 250 --soils soils.stix
 ```
+
+In a copy of the [GitHub repository](https://github.com/lithovox/lithovox-exports),
+put `uv run` in front.
 
 ```python
 from lithovox_exports import export_stix
